@@ -27,12 +27,14 @@ from sklearn.linear_model import Lasso, LinearRegression, LogisticRegression
 # sampling techniques to fix the imbalance issue in the dataset
 
 # first we will be testing with a few under sampling techniques
+from imblearn.under_sampling import RandomUnderSampler
 from imblearn.under_sampling import EditedNearestNeighbours
 from imblearn.under_sampling import RepeatedEditedNearestNeighbours
 from imblearn.under_sampling import AllKNN
 from imblearn.under_sampling import InstanceHardnessThreshold
 from imblearn.under_sampling import NearMiss
 from imblearn.under_sampling import TomekLinks
+
 # we will also be testing some over sampling techniques
 
 from imblearn.over_sampling import RandomOverSampler
@@ -319,6 +321,146 @@ if __name__ == "__main__":
 
     # Save the results to an Excel file
     trainer.save_results_to_excel("model_results.xlsx")
+
+class ModelTrainerWithBalance:
+    def __init__(self, X_train_path, y_train_path, X_test_path, y_test_path, sample_size_train=None, sample_size_test=None, test_size=0.2, random_state=42):
+        # Load data
+        self.X_train = pd.read_csv(X_train_path)  # Feature data
+        self.y_train = pd.read_csv(y_train_path)  # Target data
+        self.X_test = pd.read_csv(X_test_path)
+        self.y_test = pd.read_csv(y_test_path)
+
+        # If sample_size is provided, take a sample from both X_train, y_train, X_test, and y_test
+        if sample_size_train and sample_size_test:
+            # Sample the training data
+            self.X_train, _, self.y_train, _ = train_test_split(self.X_train, self.y_train, train_size=sample_size_train, random_state=random_state)
+            # Sample the test data
+            self.X_test, _, self.y_test, _ = train_test_split(self.X_test, self.y_test, train_size=sample_size_test, random_state=random_state)
+
+
+        # Ensure y_train and y_test are Series
+        if isinstance(self.y_train, pd.DataFrame):
+            self.y_train = self.y_train.squeeze()
+        if isinstance(self.y_test, pd.DataFrame):
+            self.y_test = self.y_test.squeeze()
+
+        # Define models
+        self.models = [
+            (Lasso(), "Lasso"),
+            (LinearRegression(), "LinearRegression"),
+            (LogisticRegression(), "LogisticRegression"),
+            (AdaBoostClassifier(), "AdaBoostClassifier"),
+            (GradientBoostingClassifier(), "GradientBoostingClassifier"),
+            (RandomForestClassifier(), "RandomForestClassifier"),
+            (SVC(), "SVC"),
+            (DecisionTreeClassifier(), "DecisionTreeClassifier"),
+            (lgb.LGBMClassifier(), "LightGBM"),
+            (xgb.XGBClassifier(), "XGBoost")
+        ]
+        
+        # define sampling techniques
+        self.sampling_techniques = [
+            # undersampling techniques
+            (RandomUnderSampler, "Random under sampler")
+            (EditedNearestNeighbours, "Edited Nearest Neighbours"),
+            (RepeatedEditedNearestNeighbours, "Repeated Edited Nearest Neighbours"),
+            (AllKNN, "AllKNN"),
+            (InstanceHardnessThreshold, "Instance Hardness Treshold"),
+            (NearMiss, "Near Miss"),
+            (TomekLinks, "Tomek Links"),
+            # oversampling techniques
+            (RandomOverSampler, " Random over sampling")
+            (SMOTE, "SMOTE"),
+            (SMOTEN, "SMOTEN"),
+            (ADASYN, "ADASYN"),
+            (KMeansSMOTE, "K Means SMOTE"),
+            # ensemble methods
+            (SMOTETomek, "SMOTE Tomek"),
+            (SMOTEENN, "SMOTEENN")
+        ]
+
+        # To store the results
+        self.results = []
+
+    def _fbeta_score(self, y_true, y_pred, beta=2):
+        """
+        Calculate the F-beta score (weighted).
+        """
+        return fbeta_score(y_true, y_pred, beta=beta, average='weighted')
+
+    def train_and_log_model(self, model, model_name):
+        with mlflow.start_run():
+            # Log the model's name
+            mlflow.log_param("model_name", model_name)
+
+            # Train the model
+            model.fit(self.X_train, self.y_train)
+
+            # Make predictions
+            if hasattr(model, "predict_proba"):
+                y_proba = model.predict_proba(self.X_test)
+                # Convert probabilities to class labels (binary classification)
+                y_pred = (y_proba[:, 1] > 0.5).astype(int)  # For binary classification
+            else:   
+                y_pred = model.predict(self.X_test)
+                y_proba = None
+
+            # Store metrics
+            model_metrics = {"model_name": model_name}
+
+            # If regression, use RMSE
+            if isinstance(model, (LinearRegression, Lasso)):
+                mse = mean_squared_error(self.y_test, y_pred)
+                rmse = mse ** 0.5
+                mlflow.log_metric("RMSE", rmse)
+                model_metrics["RMSE"] = rmse
+            else:
+                # For classification, calculate metrics
+                accuracy = accuracy_score(self.y_test, y_pred)
+                precision = precision_score(self.y_test, y_pred, average='weighted', zero_division=0)
+                recall = recall_score(self.y_test, y_pred, average='weighted', zero_division=0)
+                f1 = f1_score(self.y_test, y_pred, average='weighted', zero_division=0)
+                f2 = self._fbeta_score(self.y_test, y_pred, beta=2)
+
+                # Compute rates
+                tn, fp, fn, tp = confusion_matrix(self.y_test, y_pred).ravel()
+                false_positive_rate = fp / (fp + tn) if (fp + tn) != 0 else 0
+                false_negative_rate = fn / (fn + tp) if (fn + tp) != 0 else 0
+                true_positive_rate = tp / (tp + fn) if (tp + fn) != 0 else 0
+                true_negative_rate = tn / (tn + fp) if (tn + fp) != 0 else 0
+
+                # Log classification metrics
+                mlflow.log_metric("accuracy", accuracy)
+                mlflow.log_metric("precision", precision)
+                mlflow.log_metric("recall", recall)
+                mlflow.log_metric("f1", f1)
+                mlflow.log_metric("f2", f2)
+                mlflow.log_metric("false_positive_rate", false_positive_rate)
+                mlflow.log_metric("false_negative_rate", false_negative_rate)
+                mlflow.log_metric("true_positive_rate", true_positive_rate)
+                mlflow.log_metric("true_negative_rate", true_negative_rate)
+
+                # Add classification metrics to model_metrics
+                model_metrics.update({
+                    "accuracy": accuracy,
+                    "precision": precision,
+                    "recall": recall,
+                    "f1": f1,
+                    "f2": f2,
+                    "false_positive_rate": false_positive_rate,
+                    "false_negative_rate": false_negative_rate,
+                    "true_positive_rate": true_positive_rate,
+                    "true_negative_rate": true_negative_rate
+                })
+
+            # Log the model itself
+            if isinstance(model, (lgb.sklearn.LGBMModel, xgb.sklearn.XGBModel)):
+                mlflow.lightgbm.log_model(model, model_name)
+            else:
+                mlflow.sklearn.log_model(model, model_name)
+
+            # Append metrics to results
+            self.results.append(model_metrics)
 
 # eps matplotlib
 
