@@ -361,7 +361,7 @@ class ModelTrainerWithBalance:
         # define sampling techniques
         self.sampling_techniques = [
             # undersampling techniques
-            (RandomUnderSampler, "Random under sampler")
+            (RandomUnderSampler, "Random under sampler"),
             (EditedNearestNeighbours, "Edited Nearest Neighbours"),
             (RepeatedEditedNearestNeighbours, "Repeated Edited Nearest Neighbours"),
             (AllKNN, "AllKNN"),
@@ -369,7 +369,7 @@ class ModelTrainerWithBalance:
             (NearMiss, "Near Miss"),
             (TomekLinks, "Tomek Links"),
             # oversampling techniques
-            (RandomOverSampler, " Random over sampling")
+            (RandomOverSampler, "Random over sampling"),
             (SMOTE, "SMOTE"),
             (SMOTEN, "SMOTEN"),
             (ADASYN, "ADASYN"),
