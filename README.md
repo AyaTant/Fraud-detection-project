@@ -28,6 +28,7 @@ Accuracy and weighted scores look excellent because predicting "not fraud" for a
 | `eda.ipynb` | Sanity checks and exploration: no nulls or duplicates, class balance, age and employment-status distributions, summary statistics. |
 | `one-hot-encoding.ipynb` | Groups rare categories (for example, employment status CC/CD/CE/CG into "other"), one-hot encodes categoricals, flags correlated features and creates the train/test split. |
 | `classes.py` | Reusable pipeline: `DataPreparation` (cleaning, rare-category grouping, encoding, correlation filter, 80/20 split), `ModelTrainer` (trains and compares models, logs to MLflow, saves results to Excel) and `ModelTrainerWithBalance` (the same, across resampling methods). |
+| `compare_resampling.py` | Standalone script that compares resampling strategies (none, class weights, random under/over-sampling, SMOTE, ADASYN, and with `--full` Tomek, NearMiss, SMOTE-Tomek, SMOTE-ENN) across Logistic Regression, Random Forest, XGBoost and LightGBM. Resampling is applied to the training split only. Reports fraud-class PR-AUC, ROC-AUC, TPR at 5% FPR, recall, precision, F2 and false-positive rate, and writes `results.csv` and `results.md`. |
 | `model_results.xlsx` | Baseline results for eight classifiers (plus two regression baselines) without resampling. |
 | `summary_stats.csv`, `data/` | Summary statistics and train/test splits, stored with Git LFS. |
 
@@ -40,7 +41,7 @@ Accuracy and weighted scores look excellent because predicting "not fraud" for a
 - [x] Exploration and data preparation pipeline
 - [x] Baseline model comparison with MLflow tracking
 - [x] Resampling comparison code (a missing-comma bug in the technique list was fixed; see the commit history)
-- [ ] Run the resampling comparison and publish the results table
+- [ ] Run `python compare_resampling.py` and publish the results table here (script ready, results pending)
 - [ ] Add PR-AUC (average precision) and per-class recall as the headline metrics
 - [ ] Hyperparameter tuning of the best model (for example with Optuna)
 - [ ] Explainability with SHAP
@@ -52,8 +53,9 @@ Accuracy and weighted scores look excellent because predicting "not fraud" for a
 git clone https://github.com/AyaTant/Fraud-detection-project.git
 cd Fraud-detection-project
 git lfs pull                      # fetch the stored data splits
-pip install pandas numpy scikit-learn imbalanced-learn xgboost lightgbm mlflow openpyxl jupyter
+pip install -r requirements.txt
 jupyter notebook                  # run eda.ipynb, then one-hot-encoding.ipynb
+python compare_resampling.py      # resampling comparison -> results.csv, results.md
 ```
 
 `Base.csv` is not stored in the repository; download it from Kaggle (link above) and place it in `data/` before running the notebooks.
